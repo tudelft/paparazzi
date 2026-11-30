@@ -498,9 +498,13 @@ static void init_gazebo(void)
     }
   }
 
-  // Overwrite motor directions as defined by motor_mixing
+  // Overwrite motor directions as defined by motor_mixing, or by the INDI yaw effectiveness without motor mixing
+#if defined(MOTOR_MIXING_YAW_COEF) || defined(STABILIZATION_INDI_G1_YAW)
 #ifdef MOTOR_MIXING_YAW_COEF
   const double yaw_coef[] = MOTOR_MIXING_YAW_COEF;
+#else
+  const double yaw_coef[] = STABILIZATION_INDI_G1_YAW;
+#endif
 
   for (uint8_t i = 0; i < NPS_COMMANDS_NB; i++) {
     gazebo_actuators.torques[i] = -fabs(gazebo_actuators.torques[i]) * yaw_coef[i] / fabs(yaw_coef[i]);

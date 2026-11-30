@@ -501,9 +501,13 @@ static void init_gazebo(void)
   signal(SIGINT, SIG_DFL);
   signal(SIGTERM, SIG_DFL);
 
-  // Motor directions as defined by the motor mixing
+  // Motor directions as defined by the motor mixing, or by the INDI yaw effectiveness without motor mixing
+#if defined(MOTOR_MIXING_YAW_COEF) || defined(STABILIZATION_INDI_G1_YAW)
 #ifdef MOTOR_MIXING_YAW_COEF
   const double yaw_coef[] = MOTOR_MIXING_YAW_COEF;
+#else
+  const double yaw_coef[] = STABILIZATION_INDI_G1_YAW;
+#endif
   for (int i = 0; i < NPS_COMMANDS_NB; i++) {
     if (yaw_coef[i] != 0.) {
       double sign = yaw_coef[i] > 0. ? -1. : 1.;
