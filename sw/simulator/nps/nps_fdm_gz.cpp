@@ -62,6 +62,7 @@
 #include <gz/sim/Link.hh>
 #include <gz/sim/World.hh>
 #include <gz/sim/components/Gravity.hh>
+#include <gz/sim/components/Inertial.hh>
 #include <gz/sim/components/MagneticField.hh>
 #include <gz/sim/components/SphericalCoordinates.hh>
 #include <gz/math/Pose3.hh>
@@ -101,6 +102,14 @@ struct mt9f002_t mt9f002 __attribute__((weak)); // Prevent undefined reference e
 // Reduce resolution of the simulated MT9F002 sensor (Bebop) to improve runtime
 // performance at the cost of image resolution.
 // Recommended values: 1 (realistic), 2, 4 (fast but slightly blurry)
+/**
+ * Linear air drag on the horizontal speed [1/s]: a force -NPS_GAZEBO_LINEAR_DRAG * m * v_horizontal
+ * at the centre of mass (m: mass of the whole model). The models have no air drag otherwise. Default: 0 (off).
+ */
+#ifndef NPS_GAZEBO_LINEAR_DRAG
+#define NPS_GAZEBO_LINEAR_DRAG 0.
+#endif
+
 #ifndef NPS_MT9F002_SENSOR_RES_DIVIDER
 #define NPS_MT9F002_SENSOR_RES_DIVIDER 1
 #endif
@@ -199,6 +208,14 @@ public:
       gz::math::Vector3d torque = pose->Rot().RotateVector(gz::math::Vector3d(0, 0, gz_cmd.torques[i]));
       link.AddWorldWrench(ecm, force, torque);
     }
+    if (NPS_GAZEBO_LINEAR_DRAG > 0.) {
+      gz::sim::Link body(body_link_);
+      auto vel = body.WorldLinearVelocity(ecm);
+      if (vel) {
+        gz::math::Vector3d drag(-NPS_GAZEBO_LINEAR_DRAG * mass_ * vel->X(), -NPS_GAZEBO_LINEAR_DRAG * mass_ * vel->Y(), 0);
+        body.AddWorldForce(ecm, drag);
+      }
+    }
   }
 
   void PostUpdate(const gz::sim::UpdateInfo &info, const gz::sim::EntityComponentManager &ecm) override
@@ -249,6 +266,16 @@ private:
     body_link_ = model.CanonicalLink(ecm);
     gz::sim::Link body(body_link_);
     body.EnableVelocityChecks(ecm, true);
+    mass_ = 0.;
+    for (const auto &l : model.Links(ecm)) {
+      auto inertial = ecm.Component<gz::sim::components::Inertial>(l);
+      if (inertial) {
+        mass_ += inertial->Data().MassMatrix().Mass();
+      }
+    }
+    if (NPS_GAZEBO_LINEAR_DRAG > 0.) {
+      printf("NPS gz: linear drag %.2f 1/s on a mass of %.3f kg\n", (double)NPS_GAZEBO_LINEAR_DRAG, mass_);
+    }
     for (int i = 0; i < NPS_COMMANDS_NB; i++) {
       motor_links_[i] = motor_links[i];
     }
@@ -259,6 +286,7 @@ private:
   gz::sim::Entity model_{gz::sim::kNullEntity};
   gz::sim::Entity body_link_{gz::sim::kNullEntity};
   gz::sim::Entity motor_links_[NPS_COMMANDS_NB];
+  double mass_{0.};                 ///< mass of the whole model [kg]
 };
 
 static std::unique_ptr<gz::sim::Server> server;

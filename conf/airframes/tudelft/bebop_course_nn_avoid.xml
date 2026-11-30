@@ -239,6 +239,7 @@
     <define name="ACTUATOR_NAMES" value="nw_motor, ne_motor, se_motor, sw_motor" type="string[]"/>
     <define name="JSBSIM_MODEL" value="bebop" type="string"/>
     <define name="MT9F002_SENSOR_RES_DIVIDER" value="4"/>
+    <define name="GAZEBO_LINEAR_DRAG" value="0.5"/><!-- gz-sim only: horizontal drag 0.5 v, as in the nn_avoid training -->
   </section>
   <include href="conf/simulator/gazebo/airframes/bebop.xml"/>
 
