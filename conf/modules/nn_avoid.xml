@@ -1,0 +1,60 @@
+<!DOCTYPE module SYSTEM "module.dtd">
+
+<module name="nn_avoid" dir="computer_vision/nn_avoid">
+  <doc>
+    <description>
+Obstacle avoidance with a learned policy on the Bebop front camera.
+
+The front camera frame is remapped to the small fisheye image of the network (lookup table from
+the camera model), the network runs on the newest frame and sets the attitude (roll, pitch) and
+the heading (integrated from its yaw rate command). Use nn_avoid_nav() in a flight plan block
+with altitude hold, e.g.
+  &lt;call fun="nn_avoid_nav()"/&gt; with the vertical mode set in the block.
+
+The weights are not part of the module: NN_AVOID_POLICY is the folder of an exported policy
+(policy.npz and policy.json); its C header is generated at build time by
+sw/tools/generators/gen_nn_policy.py.
+    </description>
+    <configure name="NN_AVOID_POLICY" value="/path/to/export" description="folder of the exported policy (policy.npz, policy.json)"/>
+    <define name="NN_AVOID_CAMERA" value="front_camera" description="video device"/>
+    <define name="NN_AVOID_CAM_F" value="1442.6" description="equisolid focal length of the camera, in full sensor pixels"/>
+    <define name="NN_AVOID_CAM_PITCH" value="0.33" description="optical axis pitched down [rad]"/>
+    <define name="NN_AVOID_SENSOR_X_DOWN" value="-1|1" description="sensor columns grow towards body down (1) or up (-1)"/>
+    <define name="NN_AVOID_SENSOR_Y_RIGHT" value="1|-1" description="sensor rows grow towards body right (1) or left (-1)"/>
+    <define name="NN_AVOID_YUV_STUDIO" value="TRUE|FALSE" description="camera YUV in studio range (16-235, NPS camera) or full range"/>
+    <define name="NN_AVOID_AUTO_GAIN" value="0." description="scale each frame to this mean brightness in [0, 1] (0: off)"/>
+    <define name="NN_AVOID_DUMP" value="FALSE|TRUE" description="write the network input and camera frames while the network flies"/>
+    <define name="NN_AVOID_DUMP_PATH" value="/tmp/paparazzi/nn_avoid" description="folder for the network input images"/>
+  </doc>
+  <settings>
+    <dl_settings>
+      <dl_settings name="NnAvoid">
+        <dl_setting var="nn_avoid.dump" min="0" step="1" max="1" values="OFF|ON" shortname="dump"/>
+        <dl_setting var="nn_avoid.max_tilt" min="0" step="0.01" max="0.6" unit="rad" alt_unit="deg" shortname="max_tilt"/>
+      </dl_settings>
+    </dl_settings>
+  </settings>
+  <dep>
+    <depends>video_thread,bebop_cam</depends>
+  </dep>
+  <header>
+    <file name="nn_avoid.h"/>
+  </header>
+  <init fun="nn_avoid_init()"/>
+  <periodic fun="nn_avoid_periodic()" freq="30"/>
+  <makefile target="ap|nps">
+    <raw>
+NN_AVOID_GEN = $(OBJDIR)/nn_avoid
+ifeq ($(NN_AVOID_POLICY),)
+$(error nn_avoid: set NN_AVOID_POLICY to the folder of an exported policy)
+endif
+NN_AVOID_GEN_OUT := $(shell mkdir -p $(NN_AVOID_GEN) ${AND} python3 $(PAPARAZZI_SRC)/sw/tools/generators/gen_nn_policy.py $(NN_AVOID_POLICY) $(NN_AVOID_GEN)/nn_policy_weights.h ${AND} echo ok)
+ifneq ($(NN_AVOID_GEN_OUT),ok)
+$(error nn_avoid: could not generate the weights from $(NN_AVOID_POLICY))
+endif
+$(TARGET).CFLAGS += -I$(NN_AVOID_GEN)
+    </raw>
+    <file name="nn_avoid.c"/>
+    <file name="nn_policy.c"/>
+  </makefile>
+</module>
