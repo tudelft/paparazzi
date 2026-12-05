@@ -63,6 +63,7 @@
     <module name="nn_avoid">
       <!-- folder of the exported policy (policy.npz, policy.json), not part of the repository -->
       <configure name="NN_AVOID_POLICY" value="$(PAPARAZZI_HOME)/var/nn_avoid_policy"/>
+      <configure name="NN_AVOID_MASK" value="$(PAPARAZZI_HOME)/var/nn_avoid_mask"/>
     </module>
     <module name="video_rtp_stream">
       <define name="VIEWVIDEO_CAMERA" value="front_camera"/>
@@ -94,11 +95,13 @@
   </command_laws>
 
   <section name="BEBOP_FRONT_CAMERA" prefix="MT9F002_">
-    <!-- nn_avoid: the crop must cover the network view (100 x 75 deg around the body x axis);
-         the camera is pitched down 19 deg, so the crop is centred above the sensor centre -->
+    <!-- nn_avoid: the crop must cover the network view (100 x 75 deg). The camera is pitched
+         down 19 deg; policies with cam_pitch_deg 18.9 look along the optical axis: OFFSET_X 0.00
+         (crop centred on the sensor). Policies with cam_pitch_deg 0 look along the body x axis:
+         OFFSET_X 0.10 (crop above the centre). The module prints how many samples fall outside. -->
     <define name="OUTPUT_HEIGHT" value="320" />
     <define name="OUTPUT_WIDTH" value="240" />
-    <define name="OFFSET_X" value="0.10" />
+    <define name="OFFSET_X" value="0.00" />
     <define name="OFFSET_Y" value="0.00" />
     <define name="ZOOM" value="1.25"/>
     <define name="GAIN_GREEN1" value="10.0"/>
@@ -161,6 +164,9 @@
     <define name="G1_THRUST" value="{-.4, -.4, -.4, -.4}"/>
     <!--Counter torque effect of spinning up a rotor-->
     <define name="G2" value="{-61.2093,   65.3670,  -65.7419,   65.4516}"/>
+    <!-- WLS priorities roll, pitch, yaw, thrust: thrust as important as the attitude (default 100), so
+         the height is kept when the motors saturate in fast manoeuvres; yaw gives way first -->
+    <define name="WLS_PRIORITIES" value="{1000, 1000, 1, 1000}"/>
 
     <!-- reference acceleration for attitude control -->
     <define name="REF_ERR_P" value="600.0"/>
@@ -177,7 +183,7 @@
     <define name="ACT_FREQ" value="{53.9, 53.9, 53.9, 53.9}"/>
 
     <!-- Adaptive Learning Rate -->
-    <define name="USE_ADAPTIVE" value="TRUE"/>
+    <define name="USE_ADAPTIVE" value="FALSE"/>
     <define name="ADAPTIVE_MU" value="0.0001"/>
   </section>
 
@@ -189,8 +195,8 @@
   </section>
 
   <section name="GUIDANCE_V" prefix="GUIDANCE_V_">
-    <define name="HOVER_KP" value="700"/>
-    <define name="HOVER_KD" value="200"/>
+    <define name="HOVER_KP" value="1000"/>
+    <define name="HOVER_KD" value="300"/>
     <define name="HOVER_KI" value="400"/>
     <define name="NOMINAL_HOVER_THROTTLE" value="0.63"/>
     <define name="ADAPT_THROTTLE_ENABLED" value="FALSE"/>
