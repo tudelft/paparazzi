@@ -28,6 +28,8 @@ def generate(export_dir, out_file):
     conv = arch.get("conv", [16, 32, 32])
     strides = arch.get("strides", [2] * len(conv))
     pool = arch.get("pool", [])
+    valid = arch.get("valid", [])
+    env = arch.get("env", {})
     head = arch.get("head", [])
     gru = arch.get("gru", 0)
     head_tanh = arch.get("head_act", "relu") == "tanh"
@@ -43,9 +45,11 @@ def generate(export_dir, out_file):
     for i, (cout, st) in enumerate(zip(conv, strides)):
         k = P["Conv_%d/kernel" % i]
         assert k.shape == (3, 3, c, cout), (i, k.shape)
-        ho, wo = -(-h // st), -(-w // st)
+        sh, sw = (st, st) if isinstance(st, int) else tuple(st)
+        v = 1 if (i + 1) in valid else 0
+        ho, wo = ((h - 3) // sh + 1, (w - 3) // sw + 1) if v else (-(-h // sh), -(-w // sw))
         p = 1 if (i + 1) in pool else 0
-        layers.append((h, w, c, cout, st, p))
+        layers.append((h, w, c, cout, sh, sw, p, v))
         h, w, c = ho, wo, cout
         buf = max(buf, h * w * c)
         if p:
@@ -54,6 +58,7 @@ def generate(export_dir, out_file):
     n_in0 = n_flat + desc["proprio_dim"]
     dense = P["Dense_0/kernel"].shape[1]
     assert P["Dense_0/kernel"].shape[0] == n_in0
+    assert desc["proprio_dim"] == 4 + 3 * bool(env.get("proprio_rates")) + 2 * bool(env.get("proprio_yaw"))
     buf = max(buf, n_in0)
 
     o = []
@@ -67,6 +72,16 @@ def generate(export_dir, out_file):
     o.append("#define NN_FRAME_RATE %.6ff\n" % desc["frame_rate_hz"])
     o.append("#define NN_YAW_RATE_MAX %.6ff\n" % desc["yaw_rate_max"])
     o.append("#define NN_TILT_MAX_DEG %.6ff\n" % desc["tilt_max_deg"])
+    # first-order low-pass of the commands before the vehicle (training env act_tau, 0 = off)
+    o.append("#define NN_ACT_TAU %.6ff\n" % float(env.get("act_tau", 0.0) or 0.0))
+    # mask input channels: 1 = three copies of the mask, 3 = this mask and the previous two
+    o.append("#define NN_MASK_HIST %d\n" % int(env.get("mask_hist", 1) or 1))
+    # 1: mask columns filled from the bottom row up to the first blocked pixel; 0: per-pixel mask
+    o.append("#define NN_MASK_FILL %d\n" % (0 if env.get("mask_fill", True) in (False, 0) else 1))
+    # own state: 4 = speed + attitude, 7 = also pitch, roll and yaw rate
+    o.append("#define NN_PROPRIO_RATES %d\n" % (1 if env.get("proprio_rates") else 0))
+    # then cos and sin of the heading in the arena frame (x along a carpet edge, counter-clockwise +)
+    o.append("#define NN_PROPRIO_YAW %d\n" % (1 if env.get("proprio_yaw") else 0))
     o.append("#define NN_PROPRIO_DIM %d\n" % desc["proprio_dim"])
     o.append("#define NN_ACT_DIM %d\n" % desc["act_dim"])
     o.append("#define NN_N_CONV %d\n" % len(conv))
@@ -78,8 +93,8 @@ def generate(export_dir, out_file):
         o.append(c_array("nn_conv%d_k" % i, P["Conv_%d/kernel" % i]))
         o.append(c_array("nn_conv%d_b" % i, P["Conv_%d/bias" % i]))
     o.append("static const struct nn_conv_layer nn_conv[NN_N_CONV] = {\n")
-    for i, (hh, ww, cc, co, st, p) in enumerate(layers):
-        o.append("  { %d, %d, %d, %d, %d, %d, nn_conv%d_k, nn_conv%d_b },\n" % (hh, ww, cc, co, st, p, i, i))
+    for i, (hh, ww, cc, co, sh, sw, p, v) in enumerate(layers):
+        o.append("  { %d, %d, %d, %d, %d, %d, %d, %d, nn_conv%d_k, nn_conv%d_b },\n" % (hh, ww, cc, co, sh, sw, p, v, i, i))
     o.append("};\n\n")
 
     o.append(c_array("nn_dense0_k", P["Dense_0/kernel"]))

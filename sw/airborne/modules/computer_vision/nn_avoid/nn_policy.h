@@ -31,18 +31,7 @@
 #ifndef NN_POLICY_H
 #define NN_POLICY_H
 
-struct nn_conv_layer {
-  int h, w, cin, cout, stride, pool;
-  const float *k;   ///< HWIO (3, 3, cin, cout)
-  const float *b;
-};
-
-struct nn_dense_layer {
-  int in, out;
-  const float *k;   ///< (in, out)
-  const float *b;
-};
-
+#include "nn_layers.h"
 #include "nn_policy_weights.h"
 
 /** Reset the recurrent state (take-off, module start) */
