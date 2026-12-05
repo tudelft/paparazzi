@@ -30,7 +30,7 @@
 
 struct NnAvoid {
   float action[3];        ///< last network output: yaw (+ = left), pitch (+ = nose down), roll (+ = right)
-  float proprio[4];       ///< last state input
+  float proprio[9];       ///< last state input (NN_PROPRIO_DIM used: 4, 7 or 9)
   float yaw_rate;         ///< yaw rate setpoint, NED [rad/s]
   float roll, pitch;      ///< attitude setpoints, NED [rad]
   float heading;          ///< heading setpoint [rad]

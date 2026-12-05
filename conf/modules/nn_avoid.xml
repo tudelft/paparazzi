@@ -14,9 +14,15 @@ with altitude hold, e.g.
 The weights are not part of the module: NN_AVOID_POLICY is the folder of an exported policy
 (policy.npz and policy.json); its C header is generated at build time by
 sw/tools/generators/gen_nn_policy.py.
+
+With NN_AVOID_MASK set (folder with mask_ae.npz and mask_ae.json), the camera image first goes
+through an encoder-decoder network that gives the overflyable-area mask (gen_nn_mask.py), and the
+policy sees the mask instead of the image (policies trained on the mask observation).
     </description>
     <configure name="NN_AVOID_POLICY" value="/path/to/export" description="folder of the exported policy (policy.npz, policy.json)"/>
+    <configure name="NN_AVOID_MASK" value="/path/to/export" description="optional: folder of the exported mask network (mask_ae.npz, mask_ae.json)"/>
     <define name="NN_AVOID_CAMERA" value="front_camera" description="video device"/>
+    <define name="NN_AVOID_ARENA_YAW" value="0.454" description="direction of a carpet edge in ENU [rad] (arena x axis of the training), for policies with the heading as input"/>
     <define name="NN_AVOID_CAM_F" value="1442.6" description="equisolid focal length of the camera, in full sensor pixels"/>
     <define name="NN_AVOID_CAM_PITCH" value="0.33" description="optical axis pitched down [rad]"/>
     <define name="NN_AVOID_SENSOR_X_DOWN" value="-1|1" description="sensor columns grow towards body down (1) or up (-1)"/>
@@ -41,7 +47,7 @@ sw/tools/generators/gen_nn_policy.py.
     <file name="nn_avoid.h"/>
   </header>
   <init fun="nn_avoid_init()"/>
-  <periodic fun="nn_avoid_periodic()" freq="30"/>
+  <periodic fun="nn_avoid_periodic()" freq="60"/>
   <makefile target="ap|nps">
     <raw>
 NN_AVOID_GEN = $(OBJDIR)/nn_avoid
@@ -53,6 +59,14 @@ ifneq ($(NN_AVOID_GEN_OUT),ok)
 $(error nn_avoid: could not generate the weights from $(NN_AVOID_POLICY))
 endif
 $(TARGET).CFLAGS += -I$(NN_AVOID_GEN)
+ifneq ($(NN_AVOID_MASK),)
+NN_AVOID_MASK_OUT := $(shell python3 $(PAPARAZZI_SRC)/sw/tools/generators/gen_nn_mask.py $(NN_AVOID_MASK) $(NN_AVOID_GEN)/nn_mask_weights.h ${AND} echo ok)
+ifneq ($(NN_AVOID_MASK_OUT),ok)
+$(error nn_avoid: could not generate the mask network from $(NN_AVOID_MASK))
+endif
+$(TARGET).CFLAGS += -DNN_AVOID_USE_MASK=1
+$(TARGET).srcs += $(SRC_MODULES)/computer_vision/nn_avoid/nn_mask.c
+endif
     </raw>
     <file name="nn_avoid.c"/>
     <file name="nn_policy.c"/>
